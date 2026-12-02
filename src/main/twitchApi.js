@@ -23,14 +23,15 @@ function parseTwitchTimestamp(raw) {
 /**
  * Извлекает ID VOD и стартовый таймкод из ссылки или строки ID
  */
-function parseVodInput(input) {
+function parseVodInput(input, lang = 'ru') {
+  const isEn = lang === 'en';
   if (!input || typeof input !== 'string') {
-    throw new Error('Введите ссылку на Twitch VOD.');
+    throw new Error(isEn ? 'Please enter a Twitch VOD link.' : 'Введите ссылку на Twitch VOD.');
   }
 
   const trimmed = input.trim();
   if (!trimmed) {
-    throw new Error('Введите ссылку на Twitch VOD.');
+    throw new Error(isEn ? 'Please enter a Twitch VOD link.' : 'Введите ссылку на Twitch VOD.');
   }
 
   // Просто числовой ID
@@ -46,18 +47,24 @@ function parseVodInput(input) {
     urlObj = new URL(normalized);
   } catch {
     throw new Error(
-      'Некорректный формат ссылки. Пример: https://www.twitch.tv/videos/2931942986'
+      isEn
+        ? 'Invalid URL format. Example: https://www.twitch.tv/videos/2931942986'
+        : 'Некорректный формат ссылки. Пример: https://www.twitch.tv/videos/2931942986'
     );
   }
 
   const host = urlObj.hostname.toLowerCase();
   if (!host.endsWith('twitch.tv')) {
-    throw new Error('Поддерживаются только ссылки с сайта twitch.tv.');
+    throw new Error(
+      isEn ? 'Only links from twitch.tv are supported.' : 'Поддерживаются только ссылки с сайта twitch.tv.'
+    );
   }
 
   if (host === 'clips.twitch.tv' || /\/clip\//i.test(urlObj.pathname)) {
     throw new Error(
-      'Это ссылка на клип, а не на VOD. Вставьте ссылку вида https://www.twitch.tv/videos/...'
+      isEn
+        ? 'This is a Twitch Clip link, not a VOD. Paste a link like https://www.twitch.tv/videos/...'
+        : 'Это ссылка на клип, а не на VOD. Вставьте ссылку вида https://www.twitch.tv/videos/...'
     );
   }
 
@@ -76,7 +83,9 @@ function parseVodInput(input) {
   }
 
   throw new Error(
-    'Не удалось найти ID записи в ссылке. Используйте ссылку вида https://www.twitch.tv/videos/123456789'
+    isEn
+      ? 'Could not extract VOD ID from URL. Use a link like https://www.twitch.tv/videos/123456789'
+      : 'Не удалось найти ID записи в ссылке. Используйте ссылку вида https://www.twitch.tv/videos/123456789'
   );
 }
 
@@ -268,8 +277,9 @@ async function fetchStoryboard(seekPreviewsURL) {
 /**
  * Получает полную информацию о Twitch VOD, список качеств и ссылку на поток
  */
-async function getVodInfo(input, authToken = '') {
-  const { vodId, initialTimeSeconds } = parseVodInput(input);
+async function getVodInfo(input, authToken = '', lang = 'ru') {
+  const isEn = lang === 'en';
+  const { vodId, initialTimeSeconds } = parseVodInput(input, lang);
 
   const [metaJson, tokenJson] = await Promise.all([
     gqlRequest(
@@ -316,12 +326,20 @@ async function getVodInfo(input, authToken = '') {
 
   const video = metaJson?.data?.video;
   if (!video) {
-    throw new Error(`VOD с ID ${vodId} не найден или был удалён.`);
+    throw new Error(
+      isEn
+        ? `VOD with ID ${vodId} was not found or has been deleted.`
+        : `VOD с ID ${vodId} не найден или был удалён.`
+    );
   }
 
   const token = tokenJson?.data?.videoPlaybackAccessToken;
   if (!token?.value || !token?.signature) {
-    throw new Error('Не удалось получить токен воспроизведения Twitch.');
+    throw new Error(
+      isEn
+        ? 'Failed to obtain Twitch playback access token.'
+        : 'Не удалось получить токен воспроизведения Twitch.'
+    );
   }
 
   let parsedTokenValue = null;
@@ -334,7 +352,9 @@ async function getVodInfo(input, authToken = '') {
   if (parsedTokenValue?.authorization?.forbidden) {
     const reason = parsedTokenValue.authorization.reason || 'RESTRICTED';
     throw new Error(
-      `Доступ к записи ограничен (${reason}). Вероятно, VOD доступен только платным подписчикам канала. Вы можете указать OAuth-токен Twitch в настройках.`
+      isEn
+        ? `Access to this VOD is restricted (${reason}). It may be subscriber-only. You can provide your Twitch OAuth token in Settings.`
+        : `Доступ к записи ограничен (${reason}). Вероятно, VOD доступен только платным подписчикам канала. Вы можете указать OAuth-токен Twitch в настройках.`
     );
   }
 
@@ -352,17 +372,27 @@ async function getVodInfo(input, authToken = '') {
   if (!m3u8Res.ok) {
     if (m3u8Res.status === 403) {
       throw new Error(
-        'Сервер Twitch отклонил доступ к потоку (403). Запись может быть доступна только для подписчиков.'
+        isEn
+          ? 'Twitch rejected stream access (HTTP 403). This VOD may be subscriber-only.'
+          : 'Сервер Twitch отклонил доступ к потоку (403). Запись может быть доступна только для подписчиков.'
       );
     }
-    throw new Error(`Не удалось загрузить плейлист VOD (HTTP ${m3u8Res.status}).`);
+    throw new Error(
+      isEn
+        ? `Failed to load VOD playlist (HTTP ${m3u8Res.status}).`
+        : `Не удалось загрузить плейлист VOD (HTTP ${m3u8Res.status}).`
+    );
   }
 
   const masterM3U8 = await m3u8Res.text();
   const qualities = parseMasterM3U8(masterM3U8);
 
   if (qualities.length === 0) {
-    throw new Error('В плейлисте VOD не найдено доступных вариантов качества.');
+    throw new Error(
+      isEn
+        ? 'No quality variants found in VOD playlist.'
+        : 'В плейлисте VOD не найдено доступных вариантов качества.'
+    );
   }
 
   const storyboard = await fetchStoryboard(video.seekPreviewsURL);

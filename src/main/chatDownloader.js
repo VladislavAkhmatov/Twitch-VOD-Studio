@@ -97,10 +97,15 @@ function tokenizeCommentFragments(fragments, emotesMap) {
 /**
  * Генерирует самодостаточный HTML-файл чата с поддержкой BTTV/FFZ/7TV и поиском
  */
-function buildHtmlExport({ vodInfo, comments, emotesMap, badgesMap, rangeStart, rangeEnd, isFullVod }) {
+function buildHtmlExport({ vodInfo, comments, emotesMap, badgesMap, rangeStart, rangeEnd, isFullVod, lang = 'ru' }) {
+  const isEn = lang === 'en';
   const rangeLabel = isFullVod
-    ? `Весь VOD (00:00:00 – ${formatHMS(rangeEnd)})`
-    : `Фрагмент ${formatHMS(rangeStart)} – ${formatHMS(rangeEnd)}`;
+    ? isEn
+      ? `Full VOD (00:00:00 – ${formatHMS(rangeEnd)})`
+      : `Весь VOD (00:00:00 – ${formatHMS(rangeEnd)})`
+    : isEn
+      ? `Clip ${formatHMS(rangeStart)} – ${formatHMS(rangeEnd)}`
+      : `Фрагмент ${formatHMS(rangeStart)} – ${formatHMS(rangeEnd)}`;
 
   const messageRowsHtml = comments.map((c) => {
     const timeStr = formatHMS(c.offset);
@@ -172,11 +177,11 @@ function buildHtmlExport({ vodInfo, comments, emotesMap, badgesMap, rangeStart, 
   });
 
   return `<!DOCTYPE html>
-<html lang="ru">
+<html lang="${isEn ? 'en' : 'ru'}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Чат VOD — ${escapeHtml(vodInfo.title)}</title>
+  <title>${isEn ? 'VOD Chat' : 'Чат VOD'} — ${escapeHtml(vodInfo.title)}</title>
   <style>
     :root {
       color-scheme: dark;
@@ -297,13 +302,13 @@ function buildHtmlExport({ vodInfo, comments, emotesMap, badgesMap, rangeStart, 
     <div class="meta">
       <h1>${escapeHtml(vodInfo.title)}</h1>
       <div class="sub">
-        Канал: <strong>${escapeHtml(vodInfo.channelName)}</strong> •
+        ${isEn ? 'Channel' : 'Канал'}: <strong>${escapeHtml(vodInfo.channelName)}</strong> •
         ${escapeHtml(rangeLabel)} •
-        Сообщений: <strong id="msgCount">${comments.length}</strong> •
-        <a href="https://www.twitch.tv/videos/${encodeURIComponent(vodInfo.id)}" target="_blank" rel="noopener">Открыть VOD на Twitch</a>
+        ${isEn ? 'Messages' : 'Сообщений'}: <strong id="msgCount">${comments.length}</strong> •
+        <a href="https://www.twitch.tv/videos/${encodeURIComponent(vodInfo.id)}" target="_blank" rel="noopener">${isEn ? 'Open VOD on Twitch' : 'Открыть VOD на Twitch'}</a>
       </div>
     </div>
-    <input type="search" id="searchBox" class="search-input" placeholder="Поиск по нику или тексту..." />
+    <input type="search" id="searchBox" class="search-input" placeholder="${isEn ? 'Search by username or message...' : 'Поиск по нику или тексту...'}" />
   </header>
   <main class="chat-wrap" id="chatContainer">
 ${messageRowsHtml.join('\n')}
@@ -330,12 +335,13 @@ ${messageRowsHtml.join('\n')}
 /**
  * Генерирует чистый текстовый лог (.txt)
  */
-function buildTxtExport({ vodInfo, comments, rangeStart, rangeEnd, isFullVod }) {
+function buildTxtExport({ vodInfo, comments, rangeStart, rangeEnd, isFullVod, lang = 'ru' }) {
+  const isEn = lang === 'en';
   const header = [
     `VOD: ${vodInfo.title} (https://www.twitch.tv/videos/${vodInfo.id})`,
-    `Канал: ${vodInfo.channelName}`,
-    `Диапазон: ${isFullVod ? `Весь VOD (00:00:00 - ${formatHMS(rangeEnd)})` : `${formatHMS(rangeStart)} - ${formatHMS(rangeEnd)}`}`,
-    `Всего сообщений: ${comments.length}`,
+    `${isEn ? 'Channel' : 'Канал'}: ${vodInfo.channelName}`,
+    `${isEn ? 'Range' : 'Диапазон'}: ${isFullVod ? `${isEn ? 'Full VOD' : 'Весь VOD'} (00:00:00 - ${formatHMS(rangeEnd)})` : `${formatHMS(rangeStart)} - ${formatHMS(rangeEnd)}`}`,
+    `${isEn ? 'Total messages' : 'Всего сообщений'}: ${comments.length}`,
     '='.repeat(64),
     ''
   ];
@@ -395,9 +401,11 @@ async function downloadVodChat({
   endSec = 0,
   isFullVod = false,
   authToken = '',
+  lang = 'ru',
   signal,
   onProgress
 }) {
+  const isEn = lang === 'en';
   const emit = (data) => {
     if (typeof onProgress === 'function') {
       onProgress({ downloadId, ...data });
@@ -406,7 +414,7 @@ async function downloadVodChat({
 
   const checkAborted = () => {
     if (signal?.aborted) {
-      const err = new Error('Загрузка чата отменена пользователем.');
+      const err = new Error(isEn ? 'Chat download canceled by user.' : 'Загрузка чата отменена пользователем.');
       err.code = 'ABORTED';
       throw err;
     }
@@ -423,7 +431,9 @@ async function downloadVodChat({
   emit({
     stage: 'preparing',
     percent: 2,
-    message: 'Загрузка смайликов 7TV / BTTV / FFZ и значков канала...'
+    message: isEn
+      ? 'Loading 7TV / BTTV / FFZ emotes and channel badges...'
+      : 'Загрузка смайликов 7TV / BTTV / FFZ и значков канала...'
   });
 
   // Загружаем смайлики и значки для рендера HTML / JSON
@@ -459,7 +469,10 @@ async function downloadVodChat({
     emit({
       stage: 'downloading',
       percent,
-      message: `Скачано сообщений: ${collectedMap.size.toLocaleString('ru-RU')}`
+      downloadedMessages: collectedMap.size,
+      message: isEn
+        ? `Downloaded messages: ${collectedMap.size.toLocaleString('en-US')}`
+        : `Скачано сообщений: ${collectedMap.size.toLocaleString('ru-RU')}`
     });
   };
 
@@ -535,7 +548,10 @@ async function downloadVodChat({
   emit({
     stage: 'merging',
     percent: 97,
-    message: `Формирование файла (${sortedComments.length.toLocaleString('ru-RU')} сообщ.)...`
+    downloadedMessages: sortedComments.length,
+    message: isEn
+      ? `Writing file (${sortedComments.length.toLocaleString('en-US')} msgs)...`
+      : `Формирование файла (${sortedComments.length.toLocaleString('ru-RU')} сообщ.)...`
   });
 
   let content = '';
@@ -546,7 +562,8 @@ async function downloadVodChat({
       comments: sortedComments,
       rangeStart,
       rangeEnd,
-      isFullVod
+      isFullVod,
+      lang
     });
   } else if (fmt === 'json') {
     content = buildJsonExport({
@@ -565,7 +582,8 @@ async function downloadVodChat({
       badgesMap: resources.badges || {},
       rangeStart,
       rangeEnd,
-      isFullVod
+      isFullVod,
+      lang
     });
   }
 
@@ -582,7 +600,9 @@ async function downloadVodChat({
       downloadedBytes: stat.size,
       totalMessages: sortedComments.length,
       outputPath,
-      message: `Готово • ${sortedComments.length.toLocaleString('ru-RU')} сообщ.`
+      message: isEn
+        ? `Done • ${sortedComments.length.toLocaleString('en-US')} msgs`
+        : `Готово • ${sortedComments.length.toLocaleString('ru-RU')} сообщ.`
     });
 
     return {

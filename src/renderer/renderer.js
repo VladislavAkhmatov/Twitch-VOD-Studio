@@ -9,6 +9,7 @@
   ];
 
   const state = {
+    lang: 'ru',
     vod: null,
     hls: null,
     duration: 0,
@@ -21,6 +22,7 @@
     idleTimer: null,
     downloads: new Map(),
     settings: {
+      language: 'ru',
       authToken: '',
       recentVods: [],
       showChat: true,
@@ -34,6 +36,9 @@
     emotes: {},
     badges: {},
     emotesLoaded: false,
+    lastCounts: null,
+    placeholderMode: 'waiting', // 'waiting' | 'syncing' | 'empty' | 'firstAt'
+    placeholderTime: 0,
     comments: [],
     seenIds: new Set(),
     renderedComments: [],
@@ -56,6 +61,7 @@
     quickUrlInput: document.getElementById('quickUrlInput'),
     quickGoBtn: document.getElementById('quickGoBtn'),
     toggleChatTopBtn: document.getElementById('toggleChatTopBtn'),
+    quickLangSwitchBtn: document.getElementById('quickLangSwitchBtn'),
     openSettingsBtn: document.getElementById('openSettingsBtn'),
 
     homeScreen: document.getElementById('homeScreen'),
@@ -160,10 +166,81 @@
     closeSettingsBtn: document.getElementById('closeSettingsBtn'),
     cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
     saveSettingsBtn: document.getElementById('saveSettingsBtn'),
+    settingsLanguageSelect: document.getElementById('settingsLanguageSelect'),
     authTokenInput: document.getElementById('authTokenInput'),
 
     toastContainer: document.getElementById('toastContainer')
   };
+
+  // ==================== ЛОКАЛИЗАЦИЯ (RU / EN) ====================
+  function t(key, vars = {}) {
+    const dict = window.I18N?.[state.lang] || window.I18N?.ru || {};
+    let str = dict[key] ?? window.I18N?.ru?.[key] ?? key;
+    for (const [k, v] of Object.entries(vars)) {
+      str = str.replaceAll(`{${k}}`, String(v));
+    }
+    return str;
+  }
+
+  function getLocaleTag() {
+    return state.lang === 'en' ? 'en-US' : 'ru-RU';
+  }
+
+  function formatQualityLabel(q) {
+    if (!q) return '';
+    if (q.isAudioOnly) {
+      return t('qualityAudioOnly');
+    }
+    if (q.height > 0) {
+      const fpsSuffix = q.frameRate >= 50 ? `${q.frameRate}` : '';
+      return `${q.height}p${fpsSuffix}${q.isSource ? ` (${t('qualitySourceSuffix')})` : ''}`;
+    }
+    return q.isSource ? `${q.rawName} (${t('qualitySourceSuffix')})` : q.rawName;
+  }
+
+  function applyLanguage(lang, persist = false) {
+    state.lang = lang === 'en' ? 'en' : 'ru';
+    state.settings.language = state.lang;
+    document.documentElement.lang = state.lang;
+
+    el.quickLangSwitchBtn.textContent = `🌐 ${state.lang.toUpperCase()}`;
+    el.settingsLanguageSelect.value = state.lang;
+
+    document.querySelectorAll('[data-i18n]').forEach((node) => {
+      const key = node.getAttribute('data-i18n');
+      if (key) node.textContent = t(key);
+    });
+
+    document.querySelectorAll('[data-i18n-html]').forEach((node) => {
+      const key = node.getAttribute('data-i18n-html');
+      if (key) node.innerHTML = t(key);
+    });
+
+    document.querySelectorAll('[data-i18n-title]').forEach((node) => {
+      const key = node.getAttribute('data-i18n-title');
+      if (key) node.title = t(key);
+    });
+
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => {
+      const key = node.getAttribute('data-i18n-placeholder');
+      if (key) node.placeholder = t(key);
+    });
+
+    // Обновляем динамические элементы открытого VOD и загрузок
+    if (state.vod) {
+      refreshVodMetaLocale();
+      refreshQualityDropdownLabels();
+      updateQualityEstimates();
+      setEmotePillsLoaded(chatState.emotesLoaded, chatState.lastCounts);
+      updateChatPlaceholderText();
+    }
+
+    renderDownloadsList();
+
+    if (persist) {
+      window.vodApi.saveSettings({ language: state.lang });
+    }
+  }
 
   // ==================== УТИЛИТЫ ФОРМАТИРОВАНИЯ ====================
   function formatHMS(seconds) {
@@ -218,12 +295,12 @@
   }
 
   function formatBytes(bytes) {
-    if (!bytes || bytes <= 0) return '0 МБ';
+    if (!bytes || bytes <= 0) return `0 ${t('mbUnit')}`;
     const mb = bytes / (1024 * 1024);
     if (mb >= 1024) {
-      return `${(mb / 1024).toFixed(2)} ГБ`;
+      return `${(mb / 1024).toFixed(2)} ${t('gbUnit')}`;
     }
-    return `${mb.toFixed(1)} МБ`;
+    return `${mb.toFixed(1)} ${t('mbUnit')}`;
   }
 
   function estimateBytes(bandwidthBps, durationSec) {
@@ -241,9 +318,6 @@
     }, 3800);
   }
 
-  /**
-   * Гарантирует читаемый яркий цвет ника на тёмном фоне чата
-   */
   function getReadableAuthorColor(hexColor, authorName) {
     if (hexColor && /^#[0-9a-f]{6}$/i.test(hexColor)) {
       const r = parseInt(hexColor.slice(1, 3), 16);
@@ -356,10 +430,10 @@
     const url = (rawUrl || '').trim();
     if (!url) {
       if (!fromQuickBar) {
-        el.homeErrorBanner.textContent = 'Пожалуйста, вставьте ссылку на Twitch VOD.';
+        el.homeErrorBanner.textContent = t('emptyUrlError');
         el.homeErrorBanner.classList.remove('hidden');
       } else {
-        showToast('Введите ссылку на VOD', 'error');
+        showToast(t('emptyUrlToast'), 'error');
       }
       return;
     }
@@ -379,7 +453,7 @@
     } catch (err) {
       const msg =
         err?.message?.replace(/^Error invoking remote method '[^']+': Error:\s*/i, '') ||
-        'Не удалось загрузить запись Twitch.';
+        t('loadVodError');
       if (fromQuickBar && !el.playerScreen.classList.contains('hidden')) {
         showToast(msg, 'error');
       } else {
@@ -393,6 +467,44 @@
     }
   }
 
+  function refreshVodMetaLocale() {
+    if (!state.vod) return;
+    el.vodDate.textContent = state.vod.createdAt
+      ? new Date(state.vod.createdAt).toLocaleDateString(getLocaleTag(), {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        })
+      : '';
+    el.vodViews.textContent = `${Number(state.vod.viewCount || 0).toLocaleString(getLocaleTag())} ${t('viewsWord')}`;
+  }
+
+  function refreshQualityDropdownLabels() {
+    if (!state.vod) return;
+    const prevPlayerVal = String(state.currentQualityIndex);
+    const prevDlVal = String(state.downloadQualityIndex);
+
+    el.playerQualitySelect.innerHTML = '';
+    el.downloadQualitySelect.innerHTML = '';
+
+    state.vod.qualities.forEach((q, idx) => {
+      const lbl = formatQualityLabel(q);
+      const pOpt = document.createElement('option');
+      pOpt.value = String(idx);
+      pOpt.textContent = lbl;
+      el.playerQualitySelect.appendChild(pOpt);
+
+      const dOpt = document.createElement('option');
+      dOpt.value = String(idx);
+      const resSuffix = q.resolution ? ` (${q.resolution})` : '';
+      dOpt.textContent = `${lbl}${resSuffix}`;
+      el.downloadQualitySelect.appendChild(dOpt);
+    });
+
+    el.playerQualitySelect.value = prevPlayerVal;
+    el.downloadQualitySelect.value = prevDlVal;
+  }
+
   function setupVodWorkspace(info) {
     state.vod = info;
     state.duration = Math.max(1, Number(info.lengthSeconds) || 1);
@@ -400,7 +512,6 @@
     el.previewClipBadge.classList.add('hidden');
     el.quickUrlInput.value = '';
 
-    // Метаданные
     el.vodTitle.textContent = info.title;
     el.vodTitle.title = info.title;
     el.channelName.textContent = info.channel.displayName;
@@ -421,40 +532,14 @@
       el.gameDot.classList.add('hidden');
     }
 
-    el.vodDate.textContent = info.createdAt
-      ? new Date(info.createdAt).toLocaleDateString('ru-RU', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric'
-        })
-      : '';
-    el.vodViews.textContent = `${Number(info.viewCount || 0).toLocaleString('ru-RU')} просмотров`;
+    refreshVodMetaLocale();
     el.totalDurationLabel.textContent = formatHMS(state.duration);
     el.currentTimeLabel.textContent = formatHMS(info.initialTimeSeconds || 0);
 
-    // Списки качества для плеера и для скачивания
-    el.playerQualitySelect.innerHTML = '';
-    el.downloadQualitySelect.innerHTML = '';
-
-    info.qualities.forEach((q, idx) => {
-      const pOpt = document.createElement('option');
-      pOpt.value = String(idx);
-      pOpt.textContent = q.label;
-      el.playerQualitySelect.appendChild(pOpt);
-
-      const dOpt = document.createElement('option');
-      dOpt.value = String(idx);
-      const resSuffix = q.resolution ? ` (${q.resolution})` : '';
-      dOpt.textContent = `${q.label}${resSuffix}`;
-      el.downloadQualitySelect.appendChild(dOpt);
-    });
-
     state.currentQualityIndex = 0;
     state.downloadQualityIndex = 0;
-    el.playerQualitySelect.value = '0';
-    el.downloadQualitySelect.value = '0';
+    refreshQualityDropdownLabels();
 
-    // Диапазон фрагмента по умолчанию
     el.clipStartRange.max = String(Math.floor(state.duration));
     el.clipEndRange.max = String(Math.floor(state.duration));
 
@@ -467,10 +552,7 @@
     setClipBounds(startInit, endInit, true);
     updateQualityEstimates();
 
-    // Инициализация чата и загрузка смайлов BTTV / FFZ / 7TV
     initChatForVod(info, info.initialTimeSeconds || 0);
-
-    // Запуск HLS-потока
     loadStreamQuality(0, info.initialTimeSeconds || 0, true);
   }
 
@@ -525,7 +607,7 @@
           hls.recoverMediaError();
         } else {
           el.playerBuffering.classList.add('hidden');
-          showToast('Ошибка воспроизведения потока. Попробуйте другое качество.', 'error');
+          showToast(t('toastStreamError'), 'error');
         }
       });
     } else {
@@ -570,15 +652,45 @@
   }
 
   function setEmotePillsLoaded(loaded, counts = null) {
+    chatState.lastCounts = counts;
     const pills = el.emoteProvidersBar.querySelectorAll('.provider-pill');
     pills.forEach((p) => p.classList.toggle('loaded', loaded));
 
     if (loaded && counts) {
-      el.emoteProvidersBar.title =
-        `Активны смайлики (${counts.total}): 7TV (${counts.seventv}), BTTV (${counts.bttv}), FFZ (${counts.ffz})`;
+      el.emoteProvidersBar.title = t('emotesActiveTitle', {
+        total: counts.total,
+        seventv: counts.seventv,
+        bttv: counts.bttv,
+        ffz: counts.ffz
+      });
     } else {
-      el.emoteProvidersBar.title = 'Загрузка наборов смайликов 7TV, BTTV и FFZ...';
+      el.emoteProvidersBar.title = t('emotesLoadingTitle');
     }
+  }
+
+  function updateChatPlaceholderText() {
+    if (el.chatPlaceholder.parentNode !== el.chatMessagesList) return;
+    if (chatState.placeholderMode === 'syncing') {
+      el.chatPlaceholder.textContent = t('chatSyncing');
+    } else if (chatState.placeholderMode === 'empty') {
+      el.chatPlaceholder.textContent = t('chatEmpty');
+    } else if (chatState.placeholderMode === 'firstAt') {
+      el.chatPlaceholder.textContent = t('chatFirstMsgAt', {
+        time: formatShortTime(chatState.placeholderTime)
+      });
+    } else {
+      el.chatPlaceholder.textContent = t('chatWaiting');
+    }
+  }
+
+  function clearChatDom(mode = 'waiting', timeVal = 0) {
+    el.chatMessagesList.innerHTML = '';
+    chatState.renderedComments = [];
+    chatState.placeholderMode = mode;
+    chatState.placeholderTime = timeVal;
+    el.chatPlaceholder.classList.remove('hidden');
+    el.chatMessagesList.appendChild(el.chatPlaceholder);
+    updateChatPlaceholderText();
   }
 
   async function initChatForVod(vodInfo, initialSeconds = 0) {
@@ -586,11 +698,10 @@
     chatState.emotes = {};
     chatState.badges = {};
     chatState.emotesLoaded = false;
-    setEmotePillsLoaded(false);
+    setEmotePillsLoaded(false, null);
 
     startChatSyncTimer();
 
-    // Запускаем загрузку смайликов и первых сообщений чата параллельно
     const emotesPromise = window.vodApi
       .loadChatEmotes(vodInfo.channel.id, vodInfo.channel.login)
       .then((res) => {
@@ -600,7 +711,6 @@
         chatState.emotesLoaded = true;
         setEmotePillsLoaded(true, res?.counts);
 
-        // Если часть сообщений уже отрисовалась до прихода эмоутов — обновляем их DOM
         if (chatState.renderedComments.length > 0) {
           rerenderVisibleChatMessages();
         }
@@ -612,16 +722,6 @@
 
     await resetAndLoadChatAt(initialSeconds, token);
     await emotesPromise;
-  }
-
-  function clearChatDom(placeholderText = '') {
-    el.chatMessagesList.innerHTML = '';
-    chatState.renderedComments = [];
-    if (placeholderText) {
-      el.chatPlaceholder.textContent = placeholderText;
-      el.chatPlaceholder.classList.remove('hidden');
-      el.chatMessagesList.appendChild(el.chatPlaceholder);
-    }
   }
 
   async function resetAndLoadChatAt(targetSeconds, forcedToken = null) {
@@ -638,16 +738,15 @@
     chatState.lastSyncedTime = targetSeconds;
     el.chatScrollResumeBtn.classList.add('hidden');
 
-    clearChatDom('Синхронизация чата...');
+    clearChatDom('syncing');
 
-    // Запрашиваем чуть раньше текущей секунды, чтобы при перемотке сразу был контекст чата
     const fetchStart = Math.max(0, Math.floor(targetSeconds - 6));
     await fetchAndAppendChatBatch(fetchStart, token);
 
     if (token !== chatState.sessionToken) return;
 
     if (chatState.comments.length === 0) {
-      clearChatDom('В этой записи пока нет сообщений чата.');
+      clearChatDom('empty');
       return;
     }
 
@@ -675,7 +774,6 @@
         }
       }
 
-      // Поддерживаем строгий порядок по времени
       chatState.comments.sort((a, b) => a.offset - b.offset);
 
       const lastOff = list[list.length - 1].offset;
@@ -685,7 +783,7 @@
         chatState.reachingEnd = true;
       }
     } catch {
-      // При временной ошибке сети попробуем снова при следующем тике
+      // ignore transient error
     } finally {
       if (token === chatState.sessionToken) {
         chatState.isFetching = false;
@@ -730,9 +828,6 @@
     return img;
   }
 
-  /**
-   * Разбирает фрагменты сообщения на текст, нативные эмоуты Twitch и BTTV/FFZ/7TV (включая zero-width)
-   */
   function buildMessageBodyDom(fragments) {
     const tokens = [];
 
@@ -793,7 +888,6 @@
         }
       } else if (tok.type === 'emote') {
         if (tok.zeroWidth && lastEmoteBox) {
-          // Накладываем 7TV/BTTV zero-width эмоут поверх предыдущего смайла
           pendingSpace = '';
           lastEmoteBox.appendChild(createEmoteImg(tok, true));
         } else {
@@ -820,18 +914,16 @@
     row.className = 'chat-msg';
     row.dataset.msgId = comment.id;
 
-    // Таймкод с перемоткой плеера по клику
     const tsBtn = document.createElement('button');
     tsBtn.type = 'button';
     tsBtn.className = 'chat-ts';
     tsBtn.textContent = formatShortTime(comment.offset);
-    tsBtn.title = `Перейти к ${formatHMS(comment.offset)}`;
+    tsBtn.title = t('jumpToTimeTitle', { time: formatHMS(comment.offset) });
     tsBtn.addEventListener('click', () => {
       el.vodVideo.currentTime = comment.offset;
     });
     row.appendChild(tsBtn);
 
-    // Значки пользователя (Subscriber, VIP, Moderator и т.д.)
     if (comment.badges && comment.badges.length > 0) {
       const badgeWrap = document.createElement('span');
       badgeWrap.className = 'chat-badges';
@@ -854,7 +946,6 @@
       }
     }
 
-    // Никнейм
     const authorSpan = document.createElement('span');
     authorSpan.className = 'chat-author';
     authorSpan.style.color = getReadableAuthorColor(comment.color, comment.login || comment.author);
@@ -866,7 +957,6 @@
     colon.textContent = ':';
     row.appendChild(colon);
 
-    // Текст и смайлы
     row.appendChild(buildMessageBodyDom(comment.fragments));
 
     return row;
@@ -895,7 +985,6 @@
     if (!state.vod) return;
     chatState.lastSyncedTime = currentTime;
 
-    // Догружаем следующую порцию чата заблаговременно (за 14 секунд до конца буфера)
     if (
       !chatState.isFetching &&
       !chatState.reachingEnd &&
@@ -906,7 +995,6 @@
 
     if (chatState.comments.length === 0) return;
 
-    // Собираем сообщения, наступившие к текущему моменту видео
     const newlyDue = [];
     while (
       chatState.renderCursor < chatState.comments.length &&
@@ -919,11 +1007,11 @@
     if (newlyDue.length === 0) {
       if (isInitial && chatState.renderedComments.length === 0) {
         const nextOff = chatState.comments[0]?.offset;
-        clearChatDom(
-          nextOff !== undefined
-            ? `Первые сообщения появятся на ${formatShortTime(nextOff)}...`
-            : 'Ожидание сообщений чата...'
-        );
+        if (nextOff !== undefined) {
+          clearChatDom('firstAt', nextOff);
+        } else {
+          clearChatDom('waiting');
+        }
       }
       return;
     }
@@ -932,7 +1020,6 @@
       el.chatPlaceholder.remove();
     }
 
-    // Ограничиваем пакет вставки, если их накопилось слишком много при резком скачке
     const sliceToRender = newlyDue.slice(-MAX_DOM_CHAT_MESSAGES);
     const frag = document.createDocumentFragment();
 
@@ -943,7 +1030,6 @@
 
     el.chatMessagesList.appendChild(frag);
 
-    // Удаляем самые старые узлы сверху, чтобы чат всегда работал мгновенно
     while (chatState.renderedComments.length > MAX_DOM_CHAT_MESSAGES) {
       chatState.renderedComments.shift();
       if (el.chatMessagesList.firstElementChild) {
@@ -957,7 +1043,6 @@
   function scheduleChatResyncOnSeek(targetTime) {
     if (!state.vod) return;
 
-    // Если перемотка небольшая вперёд внутри уже загруженного буфера — просто догоняем курсором без сброса!
     if (
       targetTime >= chatState.lastSyncedTime - 0.5 &&
       targetTime <= chatState.bufferedUntil + 2 &&
@@ -1039,19 +1124,20 @@
     const q = state.vod.qualities[state.downloadQualityIndex];
     if (!q) return;
 
+    const qLabel = formatQualityLabel(q);
     if (q.bandwidth > 0) {
       const mbps = (q.bandwidth / 1_000_000).toFixed(1);
-      el.downloadBitrateBadge.textContent = `~${mbps} Мбит/с`;
+      el.downloadBitrateBadge.textContent = `~${mbps} ${t('mbpsUnit')}`;
 
       const clipDur = Math.max(1, state.clipEnd - state.clipStart);
       const clipBytes = estimateBytes(q.bandwidth, clipDur);
       const fullBytes = estimateBytes(q.bandwidth, state.duration);
 
-      el.clipEstSizeLabel.textContent = `Примерный размер: ~${formatBytes(clipBytes)} • ${q.label}`;
+      el.clipEstSizeLabel.textContent = `${t('estSizePrefix')} ~${formatBytes(clipBytes)} • ${qLabel}`;
       el.fullVodEstSizeLabel.textContent = `~${formatBytes(fullBytes)}`;
     } else {
       el.downloadBitrateBadge.textContent = '';
-      el.clipEstSizeLabel.textContent = q.label;
+      el.clipEstSizeLabel.textContent = qLabel;
       el.fullVodEstSizeLabel.textContent = '';
     }
   }
@@ -1090,7 +1176,7 @@
       el.vodVideo.currentTime = state.clipEnd;
       state.isPreviewingClip = false;
       el.previewClipBadge.classList.add('hidden');
-      showToast('Предпросмотр выбранного фрагмента завершён');
+      showToast(t('toastPreviewDone'));
     }
   }
 
@@ -1158,14 +1244,14 @@
     }
   }
 
-  // ==================== СКАЧИВАНИЕ ФРАГМЕНТОВ И ВСЕГО VOD ====================
+  // ==================== СКАЧИВАНИЕ ФРАГМЕНТОВ, VOD И ЧАТА ====================
   async function triggerDownload(isFullVod) {
     if (!state.vod) return;
     const quality = state.vod.qualities[state.downloadQualityIndex];
     if (!quality) return;
 
     if (!isFullVod && state.clipEnd <= state.clipStart + 0.5) {
-      showToast('Конец фрагмента должен быть позже начала.', 'error');
+      showToast(t('toastEndBeforeStart'), 'error');
       return;
     }
 
@@ -1175,7 +1261,7 @@
       ? `${channelPart}_VOD_${state.vod.id}_${qTag}.mp4`
       : `${channelPart}_VOD_${state.vod.id}_${formatHMSForFile(state.clipStart)}_${formatHMSForFile(state.clipEnd)}_${qTag}.mp4`;
 
-    const outputPath = await window.vodApi.chooseSavePath(defaultFileName);
+    const outputPath = await window.vodApi.chooseSavePath(defaultFileName, 'mp4');
     if (!outputPath) return;
 
     const downloadId = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1185,18 +1271,19 @@
       id: downloadId,
       fileName: fileBaseName,
       outputPath,
-      typeLabel: isFullVod
-        ? `Весь VOD • ${quality.label}`
-        : `Фрагмент ${formatHMS(state.clipStart)}–${formatHMS(state.clipEnd)} • ${quality.label}`,
+      isChat: false,
+      isFullVod,
+      rangeStr: `${formatHMS(state.clipStart)}–${formatHMS(state.clipEnd)}`,
+      qualityObj: quality,
       stage: 'preparing',
       percent: 0,
-      statusText: 'Подготовка...'
+      statusText: t('dlPreparing')
     };
 
     state.downloads.set(downloadId, item);
     renderDownloadsList();
 
-    showToast(`Загрузка начата: ${fileBaseName}`);
+    showToast(t('toastDlStarted', { file: fileBaseName }));
 
     window.vodApi.startDownload({
       downloadId,
@@ -1213,7 +1300,7 @@
     if (!state.vod) return;
 
     if (!isFullVod && state.clipEnd <= state.clipStart + 0.5) {
-      showToast('Конец фрагмента должен быть позже начала.', 'error');
+      showToast(t('toastEndBeforeStart'), 'error');
       return;
     }
 
@@ -1228,25 +1315,24 @@
 
     const downloadId = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const fileBaseName = outputPath.split(/[\\/]/).pop();
-    const fmtUpper = format.toUpperCase();
 
     const item = {
       id: downloadId,
       fileName: fileBaseName,
       outputPath,
       isChat: true,
-      typeLabel: isFullVod
-        ? `Весь чат • ${fmtUpper}`
-        : `Чат фрагмента ${formatHMS(state.clipStart)}–${formatHMS(state.clipEnd)} • ${fmtUpper}`,
+      isFullVod,
+      rangeStr: `${formatHMS(state.clipStart)}–${formatHMS(state.clipEnd)}`,
+      formatUpper: format.toUpperCase(),
       stage: 'preparing',
       percent: 0,
-      statusText: 'Подготовка чата...'
+      statusText: t('dlPreparingChat')
     };
 
     state.downloads.set(downloadId, item);
     renderDownloadsList();
 
-    showToast(`Скачивание чата начато: ${fileBaseName}`);
+    showToast(t('toastChatDlStarted', { file: fileBaseName }));
 
     window.vodApi.startChatDownload({
       downloadId,
@@ -1266,6 +1352,18 @@
     });
   }
 
+  function formatDownloadTypeLabel(item) {
+    if (item.isChat) {
+      return item.isFullVod
+        ? `${t('dlTypeFullChat')} • ${item.formatUpper}`
+        : `${t('dlTypeClipChat')} ${item.rangeStr} • ${item.formatUpper}`;
+    }
+    const qLbl = item.qualityObj ? formatQualityLabel(item.qualityObj) : '';
+    return item.isFullVod
+      ? `${t('dlTypeFullVod')} • ${qLbl}`
+      : `${t('dlTypeClip')} ${item.rangeStr} • ${qLbl}`;
+  }
+
   function renderDownloadsList() {
     const items = Array.from(state.downloads.values()).reverse();
     el.downloadsCountBadge.textContent = String(items.length);
@@ -1273,6 +1371,7 @@
     if (items.length === 0) {
       el.downloadsList.innerHTML = '';
       el.downloadsList.appendChild(el.downloadsEmpty);
+      el.downloadsEmpty.textContent = t('downloadsEmpty');
       el.downloadsEmpty.classList.remove('hidden');
       return;
     }
@@ -1301,7 +1400,7 @@
 
       const subInfo = document.createElement('div');
       subInfo.className = 'dl-meta-row';
-      subInfo.textContent = item.typeLabel;
+      subInfo.textContent = formatDownloadTypeLabel(item);
 
       const bar = document.createElement('div');
       bar.className = 'dl-progress-bar';
@@ -1322,7 +1421,7 @@
       if (item.stage === 'preparing' || item.stage === 'downloading' || item.stage === 'merging') {
         const cancelBtn = document.createElement('button');
         cancelBtn.className = 'btn btn-ghost btn-xs';
-        cancelBtn.textContent = 'Отменить';
+        cancelBtn.textContent = t('dlCancelBtn');
         cancelBtn.addEventListener('click', () => {
           window.vodApi.cancelDownload(item.id);
         });
@@ -1330,14 +1429,14 @@
       } else if (item.stage === 'completed') {
         const openBtn = document.createElement('button');
         openBtn.className = 'btn btn-secondary btn-xs';
-        openBtn.textContent = '▶ Открыть';
+        openBtn.textContent = t('dlOpenBtn');
         openBtn.addEventListener('click', () => {
           window.vodApi.openFile(item.outputPath);
         });
 
         const folderBtn = document.createElement('button');
         folderBtn.className = 'btn btn-ghost btn-xs';
-        folderBtn.textContent = '📁 В папке';
+        folderBtn.textContent = t('dlFolderBtn');
         folderBtn.addEventListener('click', () => {
           window.vodApi.showInFolder(item.outputPath);
         });
@@ -1371,45 +1470,46 @@
       if (payload.stage === 'completed') {
         item.percent = 100;
         const sizeStr = formatBytes(payload.downloadedBytes || 0);
-        item.statusText = payload.message ? `${payload.message} (${sizeStr})` : `Готово (${sizeStr})`;
-        showToast(`Чат сохранён: ${item.fileName}`, 'success');
+        item.statusText = payload.message ? `${payload.message} (${sizeStr})` : `${t('dlDone')} (${sizeStr})`;
+        showToast(t('toastChatSaved', { file: item.fileName }), 'success');
       } else if (payload.stage === 'canceled') {
-        item.statusText = 'Отменено';
+        item.statusText = t('dlCanceled');
       } else if (payload.stage === 'error') {
-        item.statusText = payload.message || 'Ошибка загрузки чата';
+        item.statusText = payload.message || t('dlError');
         showToast(item.statusText, 'error');
       } else {
-        item.statusText = payload.message || 'Загрузка чата...';
+        item.statusText = payload.message || t('dlPreparingChat');
       }
       renderDownloadsList();
       return;
     }
 
     if (payload.stage === 'downloading') {
-      const speedMb = payload.speedBps ? `${(payload.speedBps / (1024 * 1024)).toFixed(1)} МБ/с` : '';
+      const speedMb = payload.speedBps
+        ? `${(payload.speedBps / (1024 * 1024)).toFixed(1)} ${t('mbsSpeedUnit')}`
+        : '';
       const sizeStr = formatBytes(payload.downloadedBytes || 0);
-      const segStr = `${payload.completedSegments}/${payload.totalSegments} сегм.`;
-      const etaStr = payload.etaSeconds ? ` • ~${payload.etaSeconds}с` : '';
+      const segStr = `${payload.completedSegments}/${payload.totalSegments} ${t('segShort')}`;
+      const etaStr = payload.etaSeconds ? ` • ~${payload.etaSeconds}${t('secShort')}` : '';
       item.statusText = `${segStr} • ${sizeStr}${speedMb ? ' • ' + speedMb : ''}${etaStr}`;
     } else if (payload.stage === 'merging') {
-      item.statusText = payload.message || 'Сборка MP4...';
+      item.statusText = t('dlMerging');
     } else if (payload.stage === 'completed') {
       item.percent = 100;
-      item.statusText = `Готово (${formatBytes(payload.downloadedBytes || 0)})`;
-      showToast(`Файл сохранён: ${item.fileName}`, 'success');
+      item.statusText = `${t('dlDone')} (${formatBytes(payload.downloadedBytes || 0)})`;
+      showToast(t('toastFileSaved', { file: item.fileName }), 'success');
     } else if (payload.stage === 'canceled') {
-      item.statusText = 'Отменено';
+      item.statusText = t('dlCanceled');
     } else if (payload.stage === 'error') {
-      item.statusText = payload.message || 'Ошибка загрузки';
+      item.statusText = payload.message || t('dlError');
       showToast(item.statusText, 'error');
     } else {
-      item.statusText = payload.message || 'Подготовка...';
+      item.statusText = t('dlPreparing');
     }
 
     renderDownloadsList();
   }
 
-  // ==================== АВТОСКРЫТИЕ ПАНЕЛИ В ПОЛНОЭКРАННОМ РЕЖИМЕ ====================
   function bumpPlayerActivity() {
     el.playerContainer.classList.remove('controls-idle');
     clearTimeout(state.idleTimer);
@@ -1453,7 +1553,13 @@
       renderRecentVods();
     });
 
-    // Переключение колонки чата и его настроек
+    // Быстрое переключение языка RU <-> EN в шапке
+    el.quickLangSwitchBtn.addEventListener('click', () => {
+      const nextLang = state.lang === 'ru' ? 'en' : 'ru';
+      applyLanguage(nextLang, true);
+    });
+
+    // Переключение колонки чата и таймкодов
     el.toggleChatTopBtn.addEventListener('click', () => {
       applyChatVisibility(!chatState.visible, true);
     });
@@ -1488,7 +1594,7 @@
       scrollChatToBottom(true);
     });
 
-    // События видеоэлемента
+    // Видеоплеер
     el.vodVideo.addEventListener('click', () => {
       if (el.vodVideo.paused) {
         el.vodVideo.play().catch(() => {});
@@ -1521,16 +1627,13 @@
       el.playerBuffering.classList.add('hidden');
     });
 
-    el.vodVideo.addEventListener('timeupdate', () => {
-      updateTimelineProgress();
-    });
+    el.vodVideo.addEventListener('timeupdate', updateTimelineProgress);
     el.vodVideo.addEventListener('progress', updateTimelineProgress);
 
     el.vodVideo.addEventListener('seeked', () => {
       scheduleChatResyncOnSeek(el.vodVideo.currentTime || 0);
     });
 
-    // Кнопки управления плеером
     el.playPauseBtn.addEventListener('click', () => {
       if (el.vodVideo.paused) el.vodVideo.play().catch(() => {});
       else el.vodVideo.pause();
@@ -1570,7 +1673,7 @@
       updateQualityEstimates();
 
       loadStreamQuality(idx, curTime, wasPlaying);
-      showToast(`Качество плеера: ${state.vod.qualities[idx].label}`);
+      showToast(t('toastPlayerQuality', { quality: formatQualityLabel(state.vod.qualities[idx]) }));
     });
 
     el.downloadQualitySelect.addEventListener('change', () => {
@@ -1582,19 +1685,18 @@
     document.addEventListener('fullscreenchange', bumpPlayerActivity);
     el.playerContainer.addEventListener('mousemove', bumpPlayerActivity);
 
-    // Быстрые кнопки меток фрагмента
     const setStartToCurrent = () => {
       const cur = el.vodVideo.currentTime || 0;
       const nextEnd = state.clipEnd <= cur + 1 ? Math.min(state.duration, cur + 30) : state.clipEnd;
       setClipBounds(cur, nextEnd, true);
-      showToast(`Начало фрагмента: ${formatHMS(state.clipStart)}`);
+      showToast(t('toastClipStartSet', { time: formatHMS(state.clipStart) }));
     };
 
     const setEndToCurrent = () => {
       const cur = Math.max(1, el.vodVideo.currentTime || 0);
       const nextStart = state.clipStart >= cur - 1 ? Math.max(0, cur - 30) : state.clipStart;
       setClipBounds(nextStart, cur, true);
-      showToast(`Конец фрагмента: ${formatHMS(state.clipEnd)}`);
+      showToast(t('toastClipEndSet', { time: formatHMS(state.clipEnd) }));
     };
 
     el.markStartFromPlayerBtn.addEventListener('click', setStartToCurrent);
@@ -1610,7 +1712,6 @@
       el.vodVideo.currentTime = state.clipEnd;
     });
 
-    // Таймлайн: наведение и перетаскивание ручек / ползунка времени
     el.timelineWrapper.addEventListener('mousemove', (e) => {
       if (!state.dragMode) {
         showTimelinePreview(e.clientX);
@@ -1624,7 +1725,7 @@
       e.stopPropagation();
       state.dragMode = 'start';
       el.timelineHandleStart.classList.add('dragging');
-      showTimelinePreview(e.clientX, state.clipStart, 'Начало фрагмента');
+      showTimelinePreview(e.clientX, state.clipStart, t('clipStartTooltip'));
     });
 
     el.timelineHandleEnd.addEventListener('pointerdown', (e) => {
@@ -1632,7 +1733,7 @@
       e.stopPropagation();
       state.dragMode = 'end';
       el.timelineHandleEnd.classList.add('dragging');
-      showTimelinePreview(e.clientX, state.clipEnd, 'Конец фрагмента');
+      showTimelinePreview(e.clientX, state.clipEnd, t('clipEndTooltip'));
     });
 
     el.timelineWrapper.addEventListener('pointerdown', (e) => {
@@ -1652,11 +1753,11 @@
       if (state.dragMode === 'start') {
         const clamped = Math.min(seconds, state.clipEnd - 1);
         setClipBounds(clamped, state.clipEnd, true);
-        showTimelinePreview(e.clientX, state.clipStart, 'Начало фрагмента');
+        showTimelinePreview(e.clientX, state.clipStart, t('clipStartTooltip'));
       } else if (state.dragMode === 'end') {
         const clamped = Math.max(seconds, state.clipStart + 1);
         setClipBounds(state.clipStart, clamped, true);
-        showTimelinePreview(e.clientX, state.clipEnd, 'Конец фрагмента');
+        showTimelinePreview(e.clientX, state.clipEnd, t('clipEndTooltip'));
       } else if (state.dragMode === 'seek') {
         el.vodVideo.currentTime = seconds;
         updateTimelineProgress();
@@ -1677,7 +1778,6 @@
       }
     });
 
-    // Двойной слайдер и поля ЧЧ:ММ:СС в боковой панели
     el.clipStartRange.addEventListener('input', () => {
       const val = parseFloat(el.clipStartRange.value);
       setClipBounds(Math.min(val, state.clipEnd - 1), state.clipEnd, true);
@@ -1751,20 +1851,24 @@
     el.downloadFullChatBtn.addEventListener('click', () => triggerChatDownload(true));
     el.quickDownloadChatHeaderBtn.addEventListener('click', () => triggerChatDownload(true));
 
-    // Настройки
+    // Настройки (Язык и OAuth токен)
     const closeSettings = () => el.settingsModal.classList.add('hidden');
     el.openSettingsBtn.addEventListener('click', () => {
+      el.settingsLanguageSelect.value = state.lang;
       el.authTokenInput.value = state.settings.authToken || '';
       el.settingsModal.classList.remove('hidden');
     });
     el.closeSettingsBtn.addEventListener('click', closeSettings);
     el.cancelSettingsBtn.addEventListener('click', closeSettings);
     el.saveSettingsBtn.addEventListener('click', async () => {
+      const chosenLang = el.settingsLanguageSelect.value === 'en' ? 'en' : 'ru';
       state.settings = await window.vodApi.saveSettings({
+        language: chosenLang,
         authToken: el.authTokenInput.value.trim()
       });
+      applyLanguage(chosenLang, false);
       closeSettings();
-      showToast('Настройки сохранены', 'success');
+      showToast(t('toastSettingsSaved'), 'success');
     });
 
     // Горячие клавиши
@@ -1813,6 +1917,7 @@
     const saved = await window.vodApi.getSettings();
     state.settings = { ...state.settings, ...saved };
 
+    applyLanguage(state.settings.language || 'ru', false);
     applyChatVisibility(state.settings.showChat !== false, false);
     applyChatTimestampsSetting(state.settings.showChatTimestamps !== false, false);
 

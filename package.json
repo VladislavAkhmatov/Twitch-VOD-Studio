@@ -1,8 +1,13 @@
 {
-  "name": "twitch-vod-viewer-downloader",
+  "name": "twitch-vod-studio",
   "version": "1.0.0",
-  "description": "Десктопное приложение для просмотра и скачивания VOD и фрагментов с Twitch",
+  "description": "Desktop Twitch VOD player, lossless MP4 clipper, and 7TV/BTTV/FFZ chat downloader built with Electron",
   "main": "src/main/main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/VladislavAkhmatov/Twitch-VOD-Studio.git"
+  },
+  "license": "MIT",
   "scripts": {
     "start": "electron ."
   },

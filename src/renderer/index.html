@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Twitch VOD Studio — Просмотр и скачивание записей</title>
+  <title>Twitch VOD Studio</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Верхняя шапка окна (с поддержкой перетаскивания окна Electron) -->
+  <!-- Верхняя шапка окна -->
   <header class="app-titlebar">
     <div class="titlebar-left">
-      <div class="brand" id="brandHomeBtn" title="На стартовый экран">
+      <div class="brand" id="brandHomeBtn" data-i18n-title="brandHomeTitle">
         <span class="brand-icon">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
             <path d="M4 3L2 7V19H7V22L10 19H14L21 12V3H4ZM19 11L15 15H10L7 18V15H4V5H19V11Z" fill="currentColor"/>
@@ -20,9 +20,14 @@
         <span class="brand-title">Twitch VOD Studio</span>
       </div>
 
-      <!-- Быстрая панель смены VOD (видна, когда открыт плеер) -->
+      <!-- Быстрая панель смены VOD -->
       <div class="top-vod-bar hidden" id="topVodBar">
-        <button class="btn btn-ghost btn-sm" id="backToHomeBtn" title="Вернуться к стартовому экрану">
+        <button
+          class="btn btn-ghost btn-sm"
+          id="backToHomeBtn"
+          data-i18n="changeVodBtn"
+          data-i18n-title="changeVodTitle"
+        >
           ← Сменить VOD
         </button>
         <div class="quick-url-group">
@@ -30,10 +35,13 @@
             type="text"
             id="quickUrlInput"
             class="quick-url-input"
+            data-i18n-placeholder="quickUrlPlaceholder"
             placeholder="Вставьте ссылку на другой VOD..."
             spellcheck="false"
           />
-          <button class="btn btn-primary btn-sm" id="quickGoBtn">Перейти к VOD</button>
+          <button class="btn btn-primary btn-sm" id="quickGoBtn" data-i18n="goVodBtn">
+            Перейти к VOD
+          </button>
         </div>
       </div>
     </div>
@@ -42,11 +50,25 @@
       <button
         class="btn btn-ghost btn-sm chat-toggle-top hidden"
         id="toggleChatTopBtn"
-        title="Показать или скрыть колонку чата"
+        data-i18n="chatToggleBtn"
+        data-i18n-title="chatToggleTitle"
       >
         💬 Чат
       </button>
-      <button class="btn btn-ghost btn-sm" id="openSettingsBtn" title="Настройки и токен доступа">
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm lang-switch-btn"
+        id="quickLangSwitchBtn"
+        data-i18n-title="langSwitchTitle"
+      >
+        🌐 RU
+      </button>
+      <button
+        class="btn btn-ghost btn-sm"
+        id="openSettingsBtn"
+        data-i18n="settingsBtn"
+        data-i18n-title="settingsBtnTitle"
+      >
         ⚙ Настройки
       </button>
     </div>
@@ -56,10 +78,10 @@
   <main class="screen home-screen" id="homeScreen">
     <div class="home-container">
       <section class="hero-card">
-        <div class="hero-badge">Twitch VOD Player &amp; Clipper</div>
-        <h1 class="hero-title">Просмотр и скачивание VOD с Twitch</h1>
-        <p class="hero-subtitle">
-          Вставьте ссылку на запись стрима и нажмите <strong>«Перейти к VOD»</strong> — откроется плеер с выбором качества, выделением фрагментов на таймлайне и сохранением в MP4.
+        <div class="hero-badge" data-i18n="heroBadge">Twitch VOD Player &amp; Clipper</div>
+        <h1 class="hero-title" data-i18n="heroTitle">Просмотр и скачивание VOD с Twitch</h1>
+        <p class="hero-subtitle" data-i18n-html="heroSubtitleHtml">
+          Вставьте ссылку на запись стрима и нажмите <strong>«Перейти к VOD»</strong> — откроется плеер с выбором качества, выделением фрагментов на таймлайне, чатом и сохранением в MP4.
         </p>
 
         <form class="vod-search-form" id="homeVodForm">
@@ -68,17 +90,24 @@
               type="text"
               id="homeUrlInput"
               class="url-input"
+              data-i18n-placeholder="urlPlaceholder"
               placeholder="https://www.twitch.tv/videos/2931942986"
               autocomplete="off"
               spellcheck="false"
               autofocus
             />
-            <button type="button" class="btn btn-secondary paste-btn" id="pasteClipboardBtn" title="Вставить из буфера обмена">
+            <button
+              type="button"
+              class="btn btn-secondary paste-btn"
+              id="pasteClipboardBtn"
+              data-i18n="pasteBtn"
+              data-i18n-title="pasteBtnTitle"
+            >
               Вставить
             </button>
           </div>
           <button type="submit" class="btn btn-primary btn-lg go-vod-btn" id="homeGoBtn">
-            <span class="btn-text">Перейти к VOD</span>
+            <span class="btn-text" data-i18n="goVodBtn">Перейти к VOD</span>
             <span class="btn-spinner hidden" id="homeLoadingSpinner"></span>
           </button>
         </form>
@@ -86,17 +115,17 @@
         <div class="error-banner hidden" id="homeErrorBanner"></div>
 
         <div class="hero-hints">
-          <span>Поддерживаются любые публичные VOD (1080p60 / 720p / 480p / аудио)</span>
+          <span data-i18n="heroHint1">Поддерживаются любые публичные VOD (1080p60 / 720p / 480p / аудио)</span>
           <span>•</span>
-          <span>Скачивание фрагментов без потери качества</span>
+          <span data-i18n="heroHint2">Чат со смайлами 7TV • BTTV • FFZ и скачивание без потери качества</span>
         </div>
       </section>
 
       <!-- Недавно открытые записи -->
       <section class="recent-section hidden" id="recentSection">
         <div class="section-header">
-          <h2>Недавно просмотренные VOD</h2>
-          <button class="btn btn-ghost btn-xs" id="clearRecentBtn">Очистить</button>
+          <h2 data-i18n="recentTitle">Недавно просмотренные VOD</h2>
+          <button class="btn btn-ghost btn-xs" id="clearRecentBtn" data-i18n="clearBtn">Очистить</button>
         </div>
         <div class="recent-grid" id="recentGrid"></div>
       </section>
@@ -114,7 +143,7 @@
           <!-- Заглушка для режима "Только аудио" -->
           <div class="audio-only-overlay hidden" id="audioOnlyOverlay">
             <div class="audio-wave-icon">🎧</div>
-            <div class="audio-only-text">Режим воспроизведения «Только аудио»</div>
+            <div class="audio-only-text" data-i18n="audioOnlyMode">Режим воспроизведения «Только аудио»</div>
           </div>
 
           <!-- Индикатор буферизации -->
@@ -124,7 +153,7 @@
 
           <!-- Индикатор режима предпросмотра фрагмента -->
           <div class="preview-loop-badge hidden" id="previewClipBadge">
-            ▶ Предпросмотр выбранного фрагмента
+            <span data-i18n="previewingClipBadge">▶ Предпросмотр выбранного фрагмента</span>
             <button type="button" id="stopPreviewBadgeBtn">✕</button>
           </div>
 
@@ -142,23 +171,19 @@
               <div class="timeline-track" id="timelineTrack">
                 <div class="timeline-buffered" id="timelineBuffered"></div>
                 <div class="timeline-played" id="timelinePlayed"></div>
-                <!-- Подсвеченный диапазон выбранного фрагмента -->
                 <div class="timeline-clip-range" id="timelineClipRange"></div>
-                <!-- Курсор текущей позиции воспроизведения -->
                 <div class="timeline-playhead" id="timelinePlayhead"></div>
-                <!-- Левый ползунок "Начало" -->
                 <div
                   class="timeline-handle handle-start"
                   id="timelineHandleStart"
-                  title="Потяните, чтобы изменить начало фрагмента"
+                  data-i18n-title="handleStartTitle"
                 >
                   <span>[</span>
                 </div>
-                <!-- Правый ползунок "Конец" -->
                 <div
                   class="timeline-handle handle-end"
                   id="timelineHandleEnd"
-                  title="Потяните, чтобы изменить конец фрагмента"
+                  data-i18n-title="handleEndTitle"
                 >
                   <span>]</span>
                 </div>
@@ -168,18 +193,28 @@
             <!-- Нижний ряд кнопок управления плеером -->
             <div class="controls-row">
               <div class="controls-left">
-                <button class="ctrl-btn" id="playPauseBtn" title="Воспроизведение / Пауза (Пробел)">
+                <button class="ctrl-btn" id="playPauseBtn" data-i18n-title="playPauseTitle">
                   <span id="playPauseIcon">▶</span>
                 </button>
-                <button class="ctrl-btn" id="seekBackBtn" title="Назад на 10 сек (←)">
+                <button
+                  class="ctrl-btn"
+                  id="seekBackBtn"
+                  data-i18n="seekBackBtn"
+                  data-i18n-title="seekBackTitle"
+                >
                   −10с
                 </button>
-                <button class="ctrl-btn" id="seekFwdBtn" title="Вперёд на 10 сек (→)">
+                <button
+                  class="ctrl-btn"
+                  id="seekFwdBtn"
+                  data-i18n="seekFwdBtn"
+                  data-i18n-title="seekFwdTitle"
+                >
                   +10с
                 </button>
 
                 <div class="volume-group">
-                  <button class="ctrl-btn" id="muteBtn" title="Звук вкл/выкл (M)">🔊</button>
+                  <button class="ctrl-btn" id="muteBtn" data-i18n-title="muteTitle">🔊</button>
                   <input
                     type="range"
                     id="volumeSlider"
@@ -188,7 +223,7 @@
                     max="1"
                     step="0.02"
                     value="1"
-                    title="Громкость"
+                    data-i18n-title="volumeTitle"
                   />
                 </div>
 
@@ -203,19 +238,21 @@
                 <button
                   class="ctrl-chip-btn"
                   id="markStartFromPlayerBtn"
-                  title="Установить начало фрагмента на текущий момент (клавиша I)"
+                  data-i18n="markStartBtn"
+                  data-i18n-title="markStartTitle"
                 >
                   [ Начало
                 </button>
                 <button
                   class="ctrl-chip-btn"
                   id="markEndFromPlayerBtn"
-                  title="Установить конец фрагмента на текущий момент (клавиша O)"
+                  data-i18n="markEndBtn"
+                  data-i18n-title="markEndTitle"
                 >
                   Конец ]
                 </button>
 
-                <select id="playbackSpeedSelect" class="ctrl-select" title="Скорость воспроизведения">
+                <select id="playbackSpeedSelect" class="ctrl-select" data-i18n-title="speedTitle">
                   <option value="0.5">0.5x</option>
                   <option value="0.75">0.75x</option>
                   <option value="1" selected>1.0x</option>
@@ -224,12 +261,12 @@
                   <option value="2">2.0x</option>
                 </select>
 
-                <div class="quality-select-wrap" title="Качество воспроизведения в плеере">
-                  <span class="quality-prefix">Качество:</span>
+                <div class="quality-select-wrap" data-i18n-title="qualityWrapTitle">
+                  <span class="quality-prefix" data-i18n="qualityPrefix">Качество:</span>
                   <select id="playerQualitySelect" class="ctrl-select quality-select"></select>
                 </div>
 
-                <button class="ctrl-btn" id="fullscreenBtn" title="Во весь экран (F)">
+                <button class="ctrl-btn" id="fullscreenBtn" data-i18n-title="fullscreenTitle">
                   ⛶
                 </button>
               </div>
@@ -241,7 +278,7 @@
         <div class="vod-meta-card">
           <img id="channelAvatar" class="channel-avatar" src="" alt="" />
           <div class="vod-meta-info">
-            <h2 class="vod-title" id="vodTitle">Загрузка...</h2>
+            <h2 class="vod-title" id="vodTitle">...</h2>
             <div class="vod-submeta">
               <span class="channel-name" id="channelName"></span>
               <span class="meta-dot" id="gameDot">•</span>
@@ -253,33 +290,30 @@
             </div>
           </div>
           <div class="vod-hotkeys-hint">
-            <span><kbd>Пробел</kbd> Пауза</span>
-            <span><kbd>←</kbd><kbd>→</kbd> ±10с</span>
-            <span><kbd>I</kbd> Начало</span>
-            <span><kbd>O</kbd> Конец</span>
+            <span><kbd data-i18n="hkSpace">Пробел</kbd> <span data-i18n="hkPause">Пауза</span></span>
+            <span><kbd>←</kbd><kbd>→</kbd> <span data-i18n="hkStep">±10с</span></span>
+            <span><kbd>I</kbd> <span data-i18n="hkStart">Начало</span></span>
+            <span><kbd>O</kbd> <span data-i18n="hkEnd">Конец</span></span>
           </div>
         </div>
       </div>
 
-      <!-- Правая колонка: Выбор качества, нарезка фрагмента и менеджер скачиваний -->
+      <!-- Центральная колонка: Выбор качества, нарезка фрагмента и менеджер скачиваний -->
       <aside class="sidebar-column">
-        <!-- Блок выбора качества скачивания -->
         <section class="panel-card">
           <div class="panel-title-row">
-            <h3 class="panel-title">Качество скачивания</h3>
+            <h3 class="panel-title" data-i18n="dlQualityTitle">Качество скачивания</h3>
             <span class="quality-bitrate-badge" id="downloadBitrateBadge"></span>
           </div>
           <select id="downloadQualitySelect" class="form-select"></select>
         </section>
 
-        <!-- Блок выделения и скачивания фрагмента -->
         <section class="panel-card clip-card">
           <div class="panel-title-row">
-            <h3 class="panel-title">Скачать фрагмент видео</h3>
+            <h3 class="panel-title" data-i18n="dlClipSectionTitle">Скачать фрагмент видео</h3>
             <span class="clip-duration-badge" id="clipDurationBadge">00:01:00</span>
           </div>
 
-          <!-- Дополнительный удобный двойной ползунок диапазона -->
           <div class="dual-range-box">
             <div class="dual-range-track">
               <div class="dual-range-fill" id="dualRangeFill"></div>
@@ -288,10 +322,9 @@
             <input type="range" id="clipEndRange" min="0" max="100" step="1" value="60" />
           </div>
 
-          <!-- Точный ввод времени ЧЧ:ММ:СС -->
           <div class="time-inputs-grid">
             <div class="time-field">
-              <label for="clipStartInput">Начало (ЧЧ:ММ:СС)</label>
+              <label for="clipStartInput" data-i18n="startLabel">Начало (ЧЧ:ММ:СС)</label>
               <div class="time-input-row">
                 <input
                   type="text"
@@ -304,7 +337,7 @@
                   type="button"
                   class="btn btn-icon"
                   id="setStartNowBtn"
-                  title="Поставить текущее время из плеера"
+                  data-i18n-title="setFromPlayerTitle"
                 >
                   ⏱
                 </button>
@@ -312,7 +345,7 @@
                   type="button"
                   class="btn btn-icon"
                   id="jumpToStartBtn"
-                  title="Перемотать плеер к началу фрагмента"
+                  data-i18n-title="jumpPlayerTitle"
                 >
                   ↪
                 </button>
@@ -320,7 +353,7 @@
             </div>
 
             <div class="time-field">
-              <label for="clipEndInput">Конец (ЧЧ:ММ:СС)</label>
+              <label for="clipEndInput" data-i18n="endLabel">Конец (ЧЧ:ММ:СС)</label>
               <div class="time-input-row">
                 <input
                   type="text"
@@ -333,7 +366,7 @@
                   type="button"
                   class="btn btn-icon"
                   id="setEndNowBtn"
-                  title="Поставить текущее время из плеера"
+                  data-i18n-title="setFromPlayerTitle"
                 >
                   ⏱
                 </button>
@@ -341,7 +374,7 @@
                   type="button"
                   class="btn btn-icon"
                   id="jumpToEndBtn"
-                  title="Перемотать плеер к концу фрагмента"
+                  data-i18n-title="jumpPlayerTitle"
                 >
                   ↪
                 </button>
@@ -350,47 +383,62 @@
           </div>
 
           <div class="clip-utility-row">
-            <button type="button" class="btn btn-secondary btn-sm" id="previewClipBtn">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              id="previewClipBtn"
+              data-i18n="previewClipBtn"
+            >
               ▶ Проверить фрагмент
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" id="aroundCurrentBtn" title="Выделить 60 секунд вокруг текущего момента">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="aroundCurrentBtn"
+              data-i18n="aroundFrameBtn"
+              data-i18n-title="aroundFrameTitle"
+            >
               ±30с от кадра
             </button>
           </div>
 
           <button type="button" class="btn btn-primary btn-block download-clip-btn" id="downloadClipBtn">
-            <span>✂ Скачать фрагмент (.mp4)</span>
+            <span data-i18n="downloadClipBtn">✂ Скачать фрагмент (.mp4)</span>
             <small id="clipEstSizeLabel"></small>
           </button>
         </section>
 
-        <!-- Блок скачивания всего VOD -->
         <section class="panel-card">
           <div class="panel-title-row">
-            <h3 class="panel-title">Весь VOD целиком</h3>
+            <h3 class="panel-title" data-i18n="fullVodSectionTitle">Весь VOD целиком</h3>
             <span class="est-size-muted" id="fullVodEstSizeLabel"></span>
           </div>
-          <button type="button" class="btn btn-outline-primary btn-block" id="downloadFullVodBtn">
+          <button
+            type="button"
+            class="btn btn-outline-primary btn-block"
+            id="downloadFullVodBtn"
+            data-i18n="downloadFullVodBtn"
+          >
             ⬇ Скачать весь VOD (.mp4)
           </button>
         </section>
 
-        <!-- Блок скачивания записи чата -->
         <section class="panel-card chat-dl-card">
           <div class="panel-title-row">
-            <h3 class="panel-title">💬 Скачать запись чата</h3>
+            <h3 class="panel-title" data-i18n="dlChatSectionTitle">💬 Скачать запись чата</h3>
           </div>
-          <select id="chatExportFormatSelect" class="form-select" title="Формат сохранения чата">
-            <option value="html" selected>HTML со смайлами BTTV/FFZ/7TV (.html)</option>
-            <option value="txt">Текстовый лог (.txt)</option>
-            <option value="json">Данные и смайлы (.json)</option>
+          <select id="chatExportFormatSelect" class="form-select" data-i18n-title="chatFormatTitle">
+            <option value="html" data-i18n="chatFmtHtml" selected>HTML со смайлами BTTV/FFZ/7TV (.html)</option>
+            <option value="txt" data-i18n="chatFmtTxt">Текстовый лог (.txt)</option>
+            <option value="json" data-i18n="chatFmtJson">Данные и смайлы (.json)</option>
           </select>
           <div class="chat-dl-buttons-grid">
             <button
               type="button"
               class="btn btn-secondary btn-sm"
               id="downloadClipChatBtn"
-              title="Скачать сообщения чата для выбранного фрагмента"
+              data-i18n="downloadClipChatBtn"
+              data-i18n-title="downloadClipChatTitle"
             >
               ✂ Чат фрагмента
             </button>
@@ -398,33 +446,33 @@
               type="button"
               class="btn btn-outline-primary btn-sm"
               id="downloadFullChatBtn"
-              title="Скачать все сообщения чата за весь стрим"
+              data-i18n="downloadFullChatBtn"
+              data-i18n-title="downloadFullChatTitle"
             >
               ⬇ Весь чат
             </button>
           </div>
         </section>
 
-        <!-- Менеджер активных и завершённых загрузок -->
         <section class="panel-card downloads-card">
           <div class="panel-title-row">
-            <h3 class="panel-title">Загрузки</h3>
+            <h3 class="panel-title" data-i18n="downloadsTitle">Загрузки</h3>
             <span class="downloads-count" id="downloadsCountBadge">0</span>
           </div>
           <div class="downloads-list" id="downloadsList">
-            <div class="downloads-empty" id="downloadsEmpty">
-              Здесь будет отображаться прогресс скачивания фрагментов и VOD.
+            <div class="downloads-empty" id="downloadsEmpty" data-i18n="downloadsEmpty">
+              Здесь будет отображаться прогресс скачивания фрагментов, VOD и чата.
             </div>
           </div>
         </section>
       </aside>
 
-      <!-- Третья колонка: Чат записи с поддержкой Twitch / BTTV / FFZ / 7TV -->
+      <!-- Третья колонка: Чат записи -->
       <aside class="chat-column" id="chatColumn">
         <div class="chat-header">
           <div class="chat-header-left">
-            <h3 class="chat-title">💬 Чат записи</h3>
-            <div class="emote-providers-bar" id="emoteProvidersBar" title="Загрузка смайликов...">
+            <h3 class="chat-title" data-i18n="chatHeaderTitle">💬 Чат записи</h3>
+            <div class="emote-providers-bar" id="emoteProvidersBar">
               <span class="provider-pill stv">7TV</span>
               <span class="provider-pill bttv">BTTV</span>
               <span class="provider-pill ffz">FFZ</span>
@@ -435,7 +483,7 @@
               type="button"
               class="btn btn-ghost btn-xs"
               id="quickDownloadChatHeaderBtn"
-              title="Скачать весь чат записи"
+              data-i18n-title="quickDlChatTitle"
             >
               ⬇
             </button>
@@ -443,7 +491,7 @@
               type="button"
               class="btn btn-ghost btn-xs active-chip"
               id="toggleChatTimestampsBtn"
-              title="Показать / скрыть таймкоды сообщений"
+              data-i18n-title="toggleTsTitle"
             >
               🕒
             </button>
@@ -451,7 +499,7 @@
               type="button"
               class="btn btn-ghost btn-xs"
               id="closeChatColumnBtn"
-              title="Скрыть колонку чата"
+              data-i18n-title="closeChatTitle"
             >
               ✕
             </button>
@@ -459,43 +507,60 @@
         </div>
 
         <div class="chat-messages" id="chatMessagesList">
-          <div class="chat-placeholder" id="chatPlaceholder">
+          <div class="chat-placeholder" id="chatPlaceholder" data-i18n="chatWaiting">
             Ожидание сообщений чата...
           </div>
         </div>
 
-        <button type="button" class="chat-scroll-resume hidden" id="chatScrollResumeBtn">
+        <button
+          type="button"
+          class="chat-scroll-resume hidden"
+          id="chatScrollResumeBtn"
+          data-i18n="chatScrollPausedBtn"
+        >
           ⬇ Автопрокрутка на паузе — К текущему моменту
         </button>
       </aside>
     </div>
   </main>
 
-  <!-- Модальное окно настроек (OAuth токен для закрытых VOD) -->
+  <!-- Модальное окно настроек (Язык и OAuth токен) -->
   <div class="modal-backdrop hidden" id="settingsModal">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>Настройки</h3>
+        <h3 data-i18n="settingsModalTitle">Настройки</h3>
         <button class="btn btn-ghost btn-xs" id="closeSettingsBtn">✕</button>
       </div>
       <div class="modal-body">
-        <label class="field-label" for="authTokenInput">
-          OAuth-токен Twitch <span class="optional-tag">(необязательно)</span>
+        <label class="field-label" for="settingsLanguageSelect" data-i18n="langFieldLabel">
+          Язык интерфейса
         </label>
-        <p class="field-help">
+        <select id="settingsLanguageSelect" class="form-select">
+          <option value="ru">Русский (RU)</option>
+          <option value="en">English (EN)</option>
+        </select>
+
+        <div class="modal-divider"></div>
+
+        <label class="field-label" for="authTokenInput">
+          <span data-i18n="oauthFieldLabel">OAuth-токен Twitch</span>
+          <span class="optional-tag" data-i18n="optionalTag">(необязательно)</span>
+        </label>
+        <p class="field-help" data-i18n-html="oauthHelpHtml">
           Публичные VOD работают без авторизации. Если вам нужно открыть запись только для платных подписчиков (Sub-only) на канале, где у вас есть подписка, укажите ваш токен <code>auth-token</code> из cookies twitch.tv.
         </p>
         <input
           type="password"
           id="authTokenInput"
           class="form-input"
+          data-i18n-placeholder="oauthPlaceholder"
           placeholder="Например: abcdef1234567890..."
           autocomplete="off"
         />
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" id="cancelSettingsBtn">Отмена</button>
-        <button class="btn btn-primary" id="saveSettingsBtn">Сохранить</button>
+        <button class="btn btn-secondary" id="cancelSettingsBtn" data-i18n="cancelBtn">Отмена</button>
+        <button class="btn btn-primary" id="saveSettingsBtn" data-i18n="saveBtn">Сохранить</button>
       </div>
     </div>
   </div>
@@ -511,6 +576,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="../../node_modules/hls.js/dist/hls.min.js"></script>
+  <script src="./i18n.js"></script>
   <script src="./renderer.js"></script>
 </body>
 </html>

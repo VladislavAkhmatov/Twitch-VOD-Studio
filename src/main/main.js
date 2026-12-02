@@ -14,11 +14,22 @@ function getSettingsPath() {
   return path.join(app.getPath('userData'), 'user-settings.json');
 }
 
+function getDefaultLanguage() {
+  try {
+    const loc = String(app.getLocale() || '').toLowerCase();
+    return loc.startsWith('ru') ? 'ru' : 'en';
+  } catch {
+    return 'ru';
+  }
+}
+
 function loadSettingsSync() {
   try {
     const p = getSettingsPath();
     if (fs.existsSync(p)) {
-      return JSON.parse(fs.readFileSync(p, 'utf8'));
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (!parsed.language) parsed.language = getDefaultLanguage();
+      return parsed;
     }
   } catch {
     // ignore
@@ -26,6 +37,7 @@ function loadSettingsSync() {
   return {
     lastSaveDir: app.getPath('downloads'),
     authToken: '',
+    language: getDefaultLanguage(),
     recentVods: []
   };
 }
@@ -175,7 +187,7 @@ ipcMain.handle('chat:fetch-comments', async (_event, { vodId, offsetSeconds }) =
 ipcMain.handle('vod:fetch-info', async (_event, { url, authToken }) => {
   const settings = loadSettingsSync();
   const effectiveToken = authToken !== undefined ? authToken : settings.authToken;
-  const info = await getVodInfo(url, effectiveToken);
+  const info = await getVodInfo(url, effectiveToken, settings.language || 'ru');
 
   // Сохраняем в список недавних VOD (до 8 записей)
   const entry = {
@@ -197,6 +209,7 @@ ipcMain.handle('vod:fetch-info', async (_event, { url, authToken }) => {
 
 ipcMain.handle('vod:choose-save-path', async (_event, { defaultFileName, fileType = 'mp4' }) => {
   const settings = loadSettingsSync();
+  const isEn = settings.language === 'en';
   const baseDir =
     settings.lastSaveDir && fs.existsSync(settings.lastSaveDir)
       ? settings.lastSaveDir
@@ -205,23 +218,23 @@ ipcMain.handle('vod:choose-save-path', async (_event, { defaultFileName, fileTyp
   const extMap = {
     mp4: {
       ext: '.mp4',
-      title: 'Сохранить видео',
-      filters: [{ name: 'Видео MP4 (*.mp4)', extensions: ['mp4'] }]
+      title: isEn ? 'Save Video' : 'Сохранить видео',
+      filters: [{ name: isEn ? 'MP4 Video (*.mp4)' : 'Видео MP4 (*.mp4)', extensions: ['mp4'] }]
     },
     html: {
       ext: '.html',
-      title: 'Сохранить чат записи (HTML со смайликами)',
-      filters: [{ name: 'Веб-страница HTML (*.html)', extensions: ['html'] }]
+      title: isEn ? 'Save Chat Replay (HTML with Emotes)' : 'Сохранить чат записи (HTML со смайликами)',
+      filters: [{ name: isEn ? 'HTML Webpage (*.html)' : 'Веб-страница HTML (*.html)', extensions: ['html'] }]
     },
     txt: {
       ext: '.txt',
-      title: 'Сохранить текстовый лог чата',
-      filters: [{ name: 'Текстовый файл (*.txt)', extensions: ['txt'] }]
+      title: isEn ? 'Save Chat Log (TXT)' : 'Сохранить текстовый лог чата',
+      filters: [{ name: isEn ? 'Text File (*.txt)' : 'Текстовый файл (*.txt)', extensions: ['txt'] }]
     },
     json: {
       ext: '.json',
-      title: 'Сохранить данные чата (JSON)',
-      filters: [{ name: 'JSON файл (*.json)', extensions: ['json'] }]
+      title: isEn ? 'Save Chat Data (JSON)' : 'Сохранить данные чата (JSON)',
+      filters: [{ name: isEn ? 'JSON File (*.json)' : 'JSON файл (*.json)', extensions: ['json'] }]
     }
   };
 
@@ -320,6 +333,7 @@ ipcMain.handle('chat:start-download', async (_event, options) => {
       endSec,
       isFullVod,
       authToken: settings.authToken,
+      lang: settings.language || 'ru',
       signal: controller.signal,
       onProgress: (progressPayload) => {
         if (mainWindow && !mainWindow.isDestroyed()) {

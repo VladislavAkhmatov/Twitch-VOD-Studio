@@ -446,6 +446,19 @@ button {
   border-color: rgba(145, 71, 255, 0.45);
 }
 
+.lang-switch-btn {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+}
+
+.modal-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 4px 0;
+}
+
 .player-column {
   display: flex;
   flex-direction: column;
