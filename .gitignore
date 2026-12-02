@@ -1,0 +1,19 @@
+# Зависимости
+node_modules/
+
+# Логи npm и отладки
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Сборки и дистрибутивы (если используется electron-builder)
+dist/
+out/
+release/
+
+# Системные и временные файлы ОС / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp

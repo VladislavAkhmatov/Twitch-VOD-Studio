@@ -1,0 +1,16 @@
+{
+  "name": "twitch-vod-viewer-downloader",
+  "version": "1.0.0",
+  "description": "Десктопное приложение для просмотра и скачивания VOD и фрагментов с Twitch",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "hls.js": "^1.5.17"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}
